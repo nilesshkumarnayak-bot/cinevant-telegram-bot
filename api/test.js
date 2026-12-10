@@ -17,15 +17,8 @@ export default async function handler(req, res) {
       if (dl0 && dl0.includes("/file/")) {
         const dr = await fetch(dl0, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
         const dtxt = await dr.text();
-        const fslPath = dtxt.match(/<a[^>]+href=["'](\/file\/[^"']+)["'][^>]*data-host=["']fsl["']/i)?.[1];
-        if (fslPath) {
-          const fr = await fetch(base + fslPath, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: dl0 } });
-          fslStatus = fr.status;
-          const ftxt = await fr.text();
-          fslLinks = [...ftxt.matchAll(/href=["'](https?:\/\/[^"']+)["']/g)].map((m) => m[1]).filter(u => !u.includes("movielinkbd.") && !u.includes("google") && !u.includes("jsdelivr") && !u.includes("cloudflare") && !u.includes("t.me") && !u.includes("movielinkapp")).slice(0, 6);
-        }
-      }
-      fileDebug = { fslStatus, fslLinks };
+        const fslSnippet = dtxt.match(/<a\b[^>]*data-host=["']fsl["'][^>]*>/i)?.[0] || dtxt.match(/.{0,220}data-host=["']fsl["'].{0,120}/s)?.[0] || null;
+        fileDebug = { fslSnippet };
     } catch (e) {
       fileDebug = { err: String(e) };
     }
