@@ -17,9 +17,9 @@ export default async function handler(req, res) {
       if (dl0 && dl0.includes("/file/")) {
         const dr = await fetch(dl0, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
         const dtxt = await dr.text();
-        const fslMatches = [...dtxt.matchAll(/.{0,120}data-host=["']fsl["'].{0,180}/gs)].map(m => m[0]);
-        const arowMatches = [...dtxt.matchAll(/<a[^>]+dlh-arow[^>]*>/gi)].slice(0, 5).map(m => m[0]);
-        fileDebug = { dl0, fslMatches, arowMatches };
+        const arowMatches = [...dtxt.matchAll(/<a[^>]+dlh-arow[^>]*>/gi)].map(m => m[0].replace(/\s+/g, " "));
+        const pMatches = [...txt.matchAll(/href=["'](\/p\/[^"']+)["']/gi)].slice(0, 5).map(m => m[1]);
+        fileDebug = { dl0, arowCount: arowMatches.length, arowMatches, pMatches };
       }
     } catch (e) {
       fileDebug = { err: String(e) };
