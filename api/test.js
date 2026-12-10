@@ -26,16 +26,15 @@ export default async function handler(req, res) {
         ep1Url = dec.startsWith("/") ? base + dec : dec;
       }
     }
-    let erStatus = null, erFinalUrl = null, etxtUrls = [], etxtAs = [];
+    let erStatus = null, dcScript = null, dataGMatches = [];
     if (ep1Url) {
       const er = await fetch(ep1Url, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl }, redirect: "follow" });
       erStatus = er.status;
-      erFinalUrl = er.url;
       const etxt = await er.text();
-      etxtUrls = [...etxt.matchAll(/https?:\/\/[^\s"'<>]+/g)].map(m => m[0]).filter(u => !u.includes("movielinkbd.com/cdn") && !u.includes("fonts.") && !u.includes("jsdelivr") && !u.includes("cloudflare")).slice(0, 15);
-      etxtAs = [...etxt.matchAll(/<a\b[^>]*>/gi)].map(m => m[0].replace(/\s+/g, " ")).slice(0, 10);
+      dcScript = etxt.match(/<script[^>]*>([\s\S]{0,1500}data-g[\s\S]{0,1500})<\/script>/i)?.[1]?.slice(0, 1200) || null;
+      dataGMatches = [...etxt.matchAll(/<a[^>]+data-g=[^>]*>/gi)].map(m => m[0].replace(/\s+/g, " "));
     }
-    debug = { ep1Url, erStatus, erFinalUrl, etxtUrls, etxtAs };
+    debug = { ep1Url, erStatus, dcScript, dataGMatches };
   }
 
   return res.status(200).json({ base, count: results.length, trace, first: details, debug });
