@@ -17,9 +17,10 @@ export default async function handler(req, res) {
       if (dl0 && dl0.includes("/file/")) {
         const dr = await fetch(dl0, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
         const dtxt = await dr.text();
-        const arowMatches = [...dtxt.matchAll(/<a[^>]+dlh-arow[^>]*>/gi)].map(m => m[0].replace(/\s+/g, " "));
-        const pMatches = [...txt.matchAll(/href=["'](\/p\/[^"']+)["']/gi)].slice(0, 5).map(m => m[1]);
-        fileDebug = { dl0, arowCount: arowMatches.length, arowMatches, pMatches };
+        const pageFileLinks = [...txt.matchAll(/href=["']([^"']*\/(?:file|p|episode|watch)\/[^"']+)["']/gi)].map(m => m[1]).slice(0, 15);
+        const pageScripts = [...txt.matchAll(/<script[^>]*>([\s\S]{10,400}?)<\/script>/gi)].map(m => m[1].trim()).filter(s => !s.includes("gtag") && !s.includes("adsbygoogle")).slice(0, 5);
+        const dtxtLinks = [...dtxt.matchAll(/href=["']([^"']+)["']/gi)].map(m => m[1]).filter(u => !u.endsWith(".css") && !u.endsWith(".png") && !u.endsWith(".ico")).slice(0, 15);
+        fileDebug = { dl0, pageFileLinks, pageScripts, dtxtLinks };
       }
     } catch (e) {
       fileDebug = { err: String(e) };
