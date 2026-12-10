@@ -17,19 +17,18 @@ export default async function handler(req, res) {
       if (dl0 && dl0.includes("/file/")) {
         const dr = await fetch(dl0, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
         const dtxt = await dr.text();
-        const allDlLabels = [...txt.matchAll(/<a\b([^>]*\bdata-dl=[^>]*)>([\s\S]*?)<\/a>/g)].map(m => m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
-        const iframes = [...txt.matchAll(/<iframe[^>]+>/gi)].map(m => m[0]);
-        const tgPath = dtxt.match(/<a[^>]+href=["'](\/file\/[^"']+)["'][^>]*>/i)?.[1];
-        let tgFinal = null, tgBodySnippet = null;
-        if (tgPath) {
-          const tr = await fetch(base + tgPath, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: dl0 }, redirect: "manual" });
-          tgFinal = { status: tr.status, loc: tr.headers.get("location") };
-          if (tr.status === 200) {
-            const tb = await tr.text();
-            tgBodySnippet = [...tb.matchAll(/https?:\/\/[^\s"'<>]+/g)].map(m => m[0]).filter(u => !u.includes("movielinkbd.com/cdn") && !u.includes("fonts.")).slice(0, 10);
-          }
+        const allDlMatches = [...txt.matchAll(/<a\b([^>]*\bdata-dl=[^>]*)>([\s\S]*?)<\/a>/g)];
+        const epHeadings = [...txt.matchAll(/(?:Episode\s*\d+|Ep\s*\d+|Season\s*\d+)[^<]{0,40}/gi)].map(m => m[0].trim()).slice(0, 10);
+        // Decode index 6 (first episode link) using a quick call to resolve or fetch
+        let ep0Sample = null;
+        if (allDlMatches[6]) {
+          const attrs = allDlMatches[6][1];
+          const dl = attrs.match(/data-dl=["']([^"']+)["']/)?.[1];
+          const ds = attrs.match(/data-ds=["']([^"']+)["']/)?.[1] || "";
+          const dr = parseInt(attrs.match(/data-dr=["'](\d+)["']/)?.[1] || "0", 10);
+          ep0Sample = { label: allDlMatches[6][2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), dlLen: dl?.length, ds, dr };
         }
-        fileDebug = { allDlLabelsCount: allDlLabels.length, allDlLabels: allDlLabels.slice(0, 12), iframes, tgPath, tgFinal, tgBodySnippet };
+        fileDebug = { allDlLabelsCount: allDlMatches.length, epHeadings, ep0Sample };
       }
     } catch (e) {
       fileDebug = { err: String(e) };
