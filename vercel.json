@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "regions": ["bom1"],
+  "rewrites": [
+    { "source": "/setup", "destination": "/api/setup" },
+    { "source": "/test", "destination": "/api/test" },
+    { "source": "/webhook", "destination": "/api/webhook" }
+  ]
+}
