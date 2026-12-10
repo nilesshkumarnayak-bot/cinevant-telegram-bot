@@ -18,7 +18,8 @@ export default async function handler(req, res) {
         const dr = await fetch(dl0, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
         const dtxt = await dr.text();
         const fslSnippet = dtxt.match(/<a\b[^>]*data-host=["']fsl["'][^>]*>/i)?.[0] || dtxt.match(/.{0,220}data-host=["']fsl["'].{0,120}/s)?.[0] || null;
-        fileDebug = { fslSnippet };
+        fileDebug = { dl0, fslSnippet };
+      }
     } catch (e) {
       fileDebug = { err: String(e) };
     }
