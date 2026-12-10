@@ -12,22 +12,16 @@ export default async function handler(req, res) {
         headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: base + "/" }
       });
       const txt = await r.text();
-      const ifr = txt.match(/<iframe[^>]*src=["'](\/p\/[^"']+)["']/i)?.[1];
-      let pStatus = null, pLen = 0, hasPd2 = false, epCount = 0;
-      if (ifr) {
-        const pr = await fetch(base + ifr, {
-          headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl }
-        });
-        pStatus = pr.status;
-        const ptxt = await pr.text();
-        pLen = ptxt.length;
-        hasPd2 = ptxt.includes("window.__PD2");
-        const m = ptxt.match(/window\.__PD2\s*=\s*(\{[\s\S]*?\});/);
-        if (m) {
-          try { epCount = JSON.parse(m[1]).episodes?.length || 0; } catch {}
-        }
+      const rawP = txt.match(/\/p\/[A-Za-z0-9_-]{20,}/)?.[0] || null;
+      const dl0 = details.downloads?.[0]?.url;
+      let dlHosts = [], dlLinks = [];
+      if (dl0 && dl0.includes("/file/")) {
+        const dr = await fetch(dl0, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
+        const dtxt = await dr.text();
+        dlHosts = [...dtxt.matchAll(/data-host=["']([^"']+)["']/g)].map((m) => m[1]);
+        dlLinks = [...dtxt.matchAll(/href=["'](https?:\/\/[^"']+)["']/g)].map((m) => m[1]).filter(u => !u.includes("movielinkbd.") && !u.includes("google") && !u.includes("jsdelivr") && !u.includes("cloudflare") && !u.includes("t.me")).slice(0, 5);
       }
-      fileDebug = { ifr, pStatus, pLen, hasPd2, epCount };
+      fileDebug = { rawP, dlHosts, dlLinks };
     } catch (e) {
       fileDebug = { err: String(e) };
     }
