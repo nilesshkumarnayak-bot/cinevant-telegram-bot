@@ -12,16 +12,20 @@ export default async function handler(req, res) {
         headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: base + "/" }
       });
       const txt = await r.text();
-      const rawP = txt.match(/\/p\/[A-Za-z0-9_-]{20,}/)?.[0] || null;
       const dl0 = details.downloads?.[0]?.url;
-      let dlHosts = [], dlLinks = [];
+      let fslStatus = null, fslLinks = [];
       if (dl0 && dl0.includes("/file/")) {
         const dr = await fetch(dl0, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
         const dtxt = await dr.text();
-        dlHosts = [...dtxt.matchAll(/data-host=["']([^"']+)["']/g)].map((m) => m[1]);
-        dlLinks = [...dtxt.matchAll(/href=["'](https?:\/\/[^"']+)["']/g)].map((m) => m[1]).filter(u => !u.includes("movielinkbd.") && !u.includes("google") && !u.includes("jsdelivr") && !u.includes("cloudflare") && !u.includes("t.me")).slice(0, 5);
+        const fslPath = dtxt.match(/<a[^>]+href=["'](\/file\/[^"']+)["'][^>]*data-host=["']fsl["']/i)?.[1];
+        if (fslPath) {
+          const fr = await fetch(base + fslPath, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: dl0 } });
+          fslStatus = fr.status;
+          const ftxt = await fr.text();
+          fslLinks = [...ftxt.matchAll(/href=["'](https?:\/\/[^"']+)["']/g)].map((m) => m[1]).filter(u => !u.includes("movielinkbd.") && !u.includes("google") && !u.includes("jsdelivr") && !u.includes("cloudflare") && !u.includes("t.me") && !u.includes("movielinkapp")).slice(0, 6);
+        }
       }
-      fileDebug = { rawP, dlHosts, dlLinks };
+      fileDebug = { fslStatus, fslLinks };
     } catch (e) {
       fileDebug = { err: String(e) };
     }
