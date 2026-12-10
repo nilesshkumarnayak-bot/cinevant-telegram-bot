@@ -26,20 +26,16 @@ export default async function handler(req, res) {
         ep1Url = dec.startsWith("/") ? base + dec : dec;
       }
     }
-    let ep1Arows = [], subUrls = [];
+    let erStatus = null, erFinalUrl = null, etxtUrls = [], etxtAs = [];
     if (ep1Url) {
-      const er = await fetch(ep1Url, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
+      const er = await fetch(ep1Url, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl }, redirect: "follow" });
+      erStatus = er.status;
+      erFinalUrl = er.url;
       const etxt = await er.text();
-      ep1Arows = [...etxt.matchAll(/<a[^>]+dlh-arow[^>]*>/gi)].map(m => m[0].replace(/\s+/g, " "));
-      const firstSub = etxt.match(/<a[^>]+href=["'](\/file\/[^"']+)["'][^>]*data-host=["'](?:fsl|oneclick|mp4-entry)["']/i)?.[1]
-        || etxt.match(/<a[^>]+href=["'](\/file\/[^"']+)["'][^>]*dlh-arow/i)?.[1];
-      if (firstSub) {
-        const sr = await fetch(base + firstSub, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: ep1Url } });
-        const stxt = await sr.text();
-        subUrls = [...stxt.matchAll(/https?:\/\/[^\s"'<>]+/g)].map(m => m[0]).filter(u => !u.includes("movielinkbd.com/cdn") && !u.includes("fonts.") && !u.includes("jsdelivr") && !u.includes("cloudflare")).slice(0, 15);
-      }
+      etxtUrls = [...etxt.matchAll(/https?:\/\/[^\s"'<>]+/g)].map(m => m[0]).filter(u => !u.includes("movielinkbd.com/cdn") && !u.includes("fonts.") && !u.includes("jsdelivr") && !u.includes("cloudflare")).slice(0, 15);
+      etxtAs = [...etxt.matchAll(/<a\b[^>]*>/gi)].map(m => m[0].replace(/\s+/g, " ")).slice(0, 10);
     }
-    debug = { ep1Url, ep1Arows, subUrls };
+    debug = { ep1Url, erStatus, erFinalUrl, etxtUrls, etxtAs };
   }
 
   return res.status(200).json({ base, count: results.length, trace, first: details, debug });
