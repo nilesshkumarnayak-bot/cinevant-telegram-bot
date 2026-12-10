@@ -31,10 +31,11 @@ export default async function handler(req, res) {
       const er = await fetch(ep1Url, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl }, redirect: "follow" });
       erStatus = er.status;
       const etxt = await er.text();
-      dcScript = etxt.match(/<script[^>]*>([\s\S]{0,1500}data-g[\s\S]{0,1500})<\/script>/i)?.[1]?.slice(0, 1200) || null;
-      dataGMatches = [...etxt.matchAll(/<a[^>]+data-g=[^>]*>/gi)].map(m => m[0].replace(/\s+/g, " "));
+      const rbodyIdx = etxt.indexOf("dlh-rbody");
+      const iconIdx = etxt.indexOf("mlbd-1dm-icon");
+      const bodySnippet = etxt.slice(Math.max(0, (rbodyIdx > 0 ? rbodyIdx : iconIdx) - 100), (rbodyIdx > 0 ? rbodyIdx : iconIdx) + 1800);
+      debug = { ep1Url, erStatus, rbodyIdx, iconIdx, bodySnippet };
     }
-    debug = { ep1Url, erStatus, dcScript, dataGMatches };
   }
 
   return res.status(200).json({ base, count: results.length, trace, first: details, debug });
