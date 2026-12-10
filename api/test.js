@@ -6,20 +6,28 @@ export default async function handler(req, res) {
   const details = results[0] ? await getMovieDetails(results[0].link) : null;
 
   let fileDebug = null;
-  if (req.query.debug === "1" && details?.downloads?.[0]?.url) {
+  if (req.query.debug === "1" && details?.pageUrl) {
     try {
-      const r = await fetch(details.downloads[0].url, {
-        headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl }
+      const r = await fetch(details.pageUrl, {
+        headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: base + "/" }
       });
       const txt = await r.text();
-      fileDebug = {
-        status: r.status,
-        len: txt.length,
-        hasDlh: txt.includes("dlh-arow"),
-        hosts: [...txt.matchAll(/data-host=["']([^"']+)["']/g)].map((m) => m[1]),
-        dataG: txt.includes("data-g"),
-        snippet: txt.match(/<a[^>]+dlh-arow[^>]*>[\s\S]{0,200}/)?.[0] || txt.slice(0, 400)
-      };
+      const ifr = txt.match(/<iframe[^>]*src=["'](\/p\/[^"']+)["']/i)?.[1];
+      let pStatus = null, pLen = 0, hasPd2 = false, epCount = 0;
+      if (ifr) {
+        const pr = await fetch(base + ifr, {
+          headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl }
+        });
+        pStatus = pr.status;
+        const ptxt = await pr.text();
+        pLen = ptxt.length;
+        hasPd2 = ptxt.includes("window.__PD2");
+        const m = ptxt.match(/window\.__PD2\s*=\s*(\{[\s\S]*?\});/);
+        if (m) {
+          try { epCount = JSON.parse(m[1]).episodes?.length || 0; } catch {}
+        }
+      }
+      fileDebug = { ifr, pStatus, pLen, hasPd2, epCount };
     } catch (e) {
       fileDebug = { err: String(e) };
     }
