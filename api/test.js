@@ -17,10 +17,19 @@ export default async function handler(req, res) {
       if (dl0 && dl0.includes("/file/")) {
         const dr = await fetch(dl0, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: details.pageUrl } });
         const dtxt = await dr.text();
-        const pageFileLinks = [...txt.matchAll(/href=["']([^"']*\/(?:file|p|episode|watch)\/[^"']+)["']/gi)].map(m => m[1]).slice(0, 15);
-        const pageScripts = [...txt.matchAll(/<script[^>]*>([\s\S]{10,400}?)<\/script>/gi)].map(m => m[1].trim()).filter(s => !s.includes("gtag") && !s.includes("adsbygoogle")).slice(0, 5);
-        const dtxtLinks = [...dtxt.matchAll(/href=["']([^"']+)["']/gi)].map(m => m[1]).filter(u => !u.endsWith(".css") && !u.endsWith(".png") && !u.endsWith(".ico")).slice(0, 15);
-        fileDebug = { dl0, pageFileLinks, pageScripts, dtxtLinks };
+        const allDlLabels = [...txt.matchAll(/<a\b([^>]*\bdata-dl=[^>]*)>([\s\S]*?)<\/a>/g)].map(m => m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+        const iframes = [...txt.matchAll(/<iframe[^>]+>/gi)].map(m => m[0]);
+        const tgPath = dtxt.match(/<a[^>]+href=["'](\/file\/[^"']+)["'][^>]*>/i)?.[1];
+        let tgFinal = null, tgBodySnippet = null;
+        if (tgPath) {
+          const tr = await fetch(base + tgPath, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)", Referer: dl0 }, redirect: "manual" });
+          tgFinal = { status: tr.status, loc: tr.headers.get("location") };
+          if (tr.status === 200) {
+            const tb = await tr.text();
+            tgBodySnippet = [...tb.matchAll(/https?:\/\/[^\s"'<>]+/g)].map(m => m[0]).filter(u => !u.includes("movielinkbd.com/cdn") && !u.includes("fonts.")).slice(0, 10);
+          }
+        }
+        fileDebug = { allDlLabelsCount: allDlLabels.length, allDlLabels: allDlLabels.slice(0, 12), iframes, tgPath, tgFinal, tgBodySnippet };
       }
     } catch (e) {
       fileDebug = { err: String(e) };
