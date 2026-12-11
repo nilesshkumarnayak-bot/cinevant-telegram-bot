@@ -31,7 +31,6 @@ export default function handler(req, res) {
   const host = req.headers.host || "cinevant-telegram-bot.vercel.app";
   const selfWatchUrl = `https://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}`;
   const chromeIntentUrl = `intent://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
-  // Generic Android VIEW video intent works with MX Player Free, MX Player Pro, Playit, VLC, etc.
   const mxIntentUrl = `intent://${parsed.host}${parsed.pathname}${parsed.search}#Intent;action=android.intent.action.VIEW;scheme=https;type=video/*;S.title=${encodeURIComponent(title)};end`;
   const vlcUrl = `vlc://${targetUrl}`;
 
@@ -43,7 +42,7 @@ export default function handler(req, res) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -179,7 +178,7 @@ export default function handler(req, res) {
     </div>
     <h1 id="titleEl">🎬 ${escapeHtml(title)}</h1>
     <div class="player-box">
-      <video id="video" controls autoplay playsinline preload="metadata" ${poster ? `poster="${escapeHtml(poster)}"` : ""}></video>
+      <video id="video" controls playsinline preload="metadata" ${poster ? `poster="${escapeHtml(poster)}"` : ""}></video>
     </div>
 
     <div class="controls-bar">
@@ -220,45 +219,106 @@ export default function handler(req, res) {
     </div>
 
     <div id="status" class="status">
-      Agar MX Player button Telegram ke andar block ho toh pehle <b>Open in Chrome</b> karein ya <b>Copy Link</b> karke MX Player → Network Stream mein paste karein.
+      Stream loading... Agar play na ho toh <b>Open in Chrome</b> ya <b>MX / External Player</b> par tap karein.
     </div>
   </div>
 
   <script>
     var v = document.getElementById("video");
+    var statusEl = document.getElementById("status");
     var baseTitle = ${JSON.stringify(title)};
     var pageUrl = ${JSON.stringify(pageUrl)};
     var currentPlayUrl = ${JSON.stringify(targetUrl)};
     var hlsInstance = null;
+    var episodeList = [];
+    var currentEpIndex = 0;
 
     function isHlsUrl(u) {
       return /\\.m3u8(\\?|$)|mlbd-hls|\\\/m\\\//i.test(u || "");
+    }
+
+    function ensureHls(cb) {
+      if (window.Hls) return cb();
+      var s = document.createElement("script");
+      s.src = "https://unpkg.com/hls.js@1.5.17/dist/hls.min.js";
+      s.onload = cb;
+      s.onerror = cb;
+      document.head.appendChild(s);
     }
 
     function loadSource(url) {
       currentPlayUrl = url;
       document.getElementById("audioRow").style.display = "none";
       document.getElementById("qualRow").style.display = "none";
+      statusEl.innerText = "⏳ Stream load ho raha hai...";
       if (hlsInstance) {
         hlsInstance.destroy();
         hlsInstance = null;
       }
-      if (isHlsUrl(url) && window.Hls && Hls.isSupported()) {
-        hlsInstance = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60 });
-        hlsInstance.loadSource(url);
-        hlsInstance.attachMedia(v);
-        hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {
-          v.play().catch(function(){});
-          renderHlsLevels();
-          renderHlsAudio();
+      if (isHlsUrl(url)) {
+        ensureHls(function() {
+          if (window.Hls && Hls.isSupported()) {
+            hlsInstance = new Hls({
+              startLevel: -1,
+              abrEwmaDefaultEstimate: 800000,
+              maxBufferLength: 30,
+              maxMaxBufferLength: 60,
+              fragLoadingTimeOut: 20000,
+              manifestLoadingTimeOut: 15000
+            });
+            hlsInstance.loadSource(url);
+            hlsInstance.attachMedia(v);
+            hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {
+              statusEl.innerText = "✅ Stream ready! Play button par tap karein.";
+              v.play().catch(function(){});
+              renderHlsLevels();
+              renderHlsAudio();
+            });
+            hlsInstance.on(Hls.Events.AUDIO_TRACKS_UPDATED, renderHlsAudio);
+            hlsInstance.on(Hls.Events.ERROR, function(event, data) {
+              if (!data || !data.fatal) return;
+              if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                statusEl.innerText = "⚠️ Network retry ho raha hai (" + data.details + ")...";
+                hlsInstance.startLoad();
+              } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                statusEl.innerText = "⚠️ Media recover ho raha hai...";
+                hlsInstance.recoverMediaError();
+              } else {
+                statusEl.innerHTML = "❌ Stream error (" + data.details + "). <b>Open in Chrome</b> ya <b>VLC Player</b> try karein.";
+              }
+            });
+          } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
+            v.src = url;
+            v.load();
+            v.play().catch(function(){});
+          } else {
+            statusEl.innerHTML = "⚠️ Yeh browser HLS support nahi karta. <b>Open in Chrome</b> ya <b>VLC Player</b> use karein.";
+          }
         });
-        hlsInstance.on(Hls.Events.AUDIO_TRACKS_UPDATED, renderHlsAudio);
       } else {
         v.src = url;
         v.load();
         v.play().catch(function(){});
       }
     }
+
+    v.addEventListener("playing", function() {
+      statusEl.innerText = "▶️ Playing smoothly.";
+    });
+
+    v.addEventListener("ended", function() {
+      if (episodeList.length > 1 && currentEpIndex + 1 < episodeList.length) {
+        var nextIdx = currentEpIndex + 1;
+        var nextBtns = document.querySelectorAll(".ep-btn");
+        playEpisode(episodeList[nextIdx], nextBtns[nextIdx], nextIdx);
+      }
+    });
+
+    v.addEventListener("error", function() {
+      if (!hlsInstance) {
+        statusEl.innerHTML = "⚠️ Video load nahi ho paya. <b>Open in Chrome</b>, <b>VLC Player</b>, ya <b>Direct Download</b> try karein.";
+      }
+    });
 
     function renderHlsLevels() {
       if (!hlsInstance || !hlsInstance.levels || hlsInstance.levels.length <= 1) return;
@@ -324,11 +384,12 @@ export default function handler(req, res) {
     function copyStream() {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(currentPlayUrl).then(function() {
-          document.getElementById("status").innerText = "✅ Stream link copied! MX Player → Network Stream mein paste karke play karein.";
+          statusEl.innerText = "✅ Stream link copied! MX Player → Network Stream mein paste karke play karein.";
         });
       }
     }
-    function playEpisode(ep, btn) {
+    function playEpisode(ep, btn, idx) {
+      currentEpIndex = idx;
       var epTitle = baseTitle + " - " + ep.label;
       var playUrl = ep.streamUrl || ep.url;
       v.pause();
@@ -373,6 +434,7 @@ export default function handler(req, res) {
         .then(function(r) { return r.json(); })
         .then(function(data) {
           var eps = data && data.episodes ? data.episodes : [];
+          episodeList = eps;
           if (eps.length > 1) {
             var sec = document.getElementById("epSection");
             var grid = document.getElementById("epGrid");
@@ -381,7 +443,7 @@ export default function handler(req, res) {
               var b = document.createElement("button");
               b.className = "ep-btn" + (idx === 0 ? " active" : "");
               b.innerText = ep.label;
-              b.onclick = function() { playEpisode(ep, b); };
+              b.onclick = function() { playEpisode(ep, b, idx); };
               grid.appendChild(b);
             });
           }
