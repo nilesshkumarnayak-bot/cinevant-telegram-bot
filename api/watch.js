@@ -11,6 +11,7 @@ export default function handler(req, res) {
   const rawUrl = typeof req.query.u === "string" ? req.query.u.trim() : "";
   const title = typeof req.query.t === "string" ? req.query.t.trim() : "Cinevant Player";
   const rawPoster = typeof req.query.p === "string" ? req.query.p.trim() : "";
+  const rawPage = typeof req.query.page === "string" ? req.query.page.trim() : "";
 
   let parsed;
   try {
@@ -23,16 +24,14 @@ export default function handler(req, res) {
     return res.status(400).send("Only HTTPS URLs are supported");
   }
 
-  let poster = "";
-  if (rawPoster.startsWith("https://")) {
-    poster = rawPoster;
-  }
+  const poster = rawPoster.startsWith("https://") ? rawPoster : "";
+  const pageUrl = rawPage.startsWith("https://") ? rawPage : "";
 
   const targetUrl = parsed.toString();
   const host = req.headers.host || "cinevant-telegram-bot.vercel.app";
   const streamPlayUrl = `https://${host}/stream?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}&play=1`;
-  const selfWatchUrl = `https://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}`;
-  const chromeIntentUrl = `intent://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
+  const selfWatchUrl = `https://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}`;
+  const chromeIntentUrl = `intent://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
@@ -55,16 +54,13 @@ export default function handler(req, res) {
       align-items: center;
       padding: 16px;
     }
-    .wrap {
-      width: 100%;
-      max-width: 860px;
-    }
+    .wrap { width: 100%; max-width: 860px; }
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
     }
     .brand {
       font-size: 12px;
@@ -129,8 +125,8 @@ export default function handler(req, res) {
       color: #94a3b8;
       margin-right: 4px;
     }
-    .spd {
-      padding: 6px 10px;
+    .spd, .ep-btn {
+      padding: 7px 11px;
       border-radius: 8px;
       border: 1px solid rgba(255,255,255,0.12);
       background: #0f172a;
@@ -139,10 +135,28 @@ export default function handler(req, res) {
       font-weight: 600;
       cursor: pointer;
     }
-    .spd.active {
+    .spd.active, .ep-btn.active {
       background: #e11d48;
       border-color: #e11d48;
       color: #fff;
+    }
+    .ep-section {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 12px;
+      background: #0e1422;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .ep-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-bottom: 10px;
+    }
+    .ep-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
     .status {
       margin-top: 12px;
@@ -160,10 +174,10 @@ export default function handler(req, res) {
     <div class="header">
       <span class="brand">Cinevant Stream</span>
     </div>
-    <h1>🎬 ${escapeHtml(title)}</h1>
+    <h1 id="titleEl">🎬 ${escapeHtml(title)}</h1>
     <div class="player-box">
       <video id="video" controls autoplay playsinline preload="metadata" ${poster ? `poster="${escapeHtml(poster)}"` : ""}>
-        <source src="${escapeHtml(streamPlayUrl)}" />
+        <source id="vsrc" src="${escapeHtml(streamPlayUrl)}" />
         Your browser does not support HTML5 video playback.
       </video>
     </div>
@@ -171,7 +185,7 @@ export default function handler(req, res) {
     <div class="controls-bar">
       <button class="btn" onclick="seek(-10)">⏪ -10s</button>
       <button class="btn" onclick="seek(10)">⏩ +10s</button>
-      <a class="btn btn-primary" href="${escapeHtml(targetUrl)}" download>⬇️ Direct Download</a>
+      <a id="dlBtn" class="btn btn-primary" href="${escapeHtml(targetUrl)}" download>⬇️ Direct Download</a>
       <a class="btn" href="${escapeHtml(chromeIntentUrl)}">🌐 Open in Chrome</a>
     </div>
 
@@ -184,6 +198,11 @@ export default function handler(req, res) {
       <button class="spd" onclick="setSpeed(2, this)">2x</button>
     </div>
 
+    <div id="epSection" class="ep-section" style="display:none;">
+      <div class="ep-title">📺 Episodes</div>
+      <div id="epGrid" class="ep-grid"></div>
+    </div>
+
     <div id="status" class="status">
       Agar video load na ho ya audio na aaye (kuch .mkv files mein), toh <b>Open in Chrome</b> ya <b>Direct Download</b> button par tap karein.
     </div>
@@ -191,6 +210,10 @@ export default function handler(req, res) {
 
   <script>
     var v = document.getElementById("video");
+    var baseTitle = ${JSON.stringify(title)};
+    var pageUrl = ${JSON.stringify(pageUrl)};
+    var host = ${JSON.stringify(host)};
+
     function seek(sec) {
       if (!isNaN(v.currentTime)) {
         v.currentTime = Math.max(0, v.currentTime + sec);
@@ -202,6 +225,41 @@ export default function handler(req, res) {
       for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
       btn.classList.add("active");
     }
+    function playEpisode(ep, btn) {
+      var playUrl = "https://" + host + "/stream?u=" + encodeURIComponent(ep.url) + "&t=" + encodeURIComponent(baseTitle + " - " + ep.label) + "&play=1";
+      v.pause();
+      document.getElementById("vsrc").src = playUrl;
+      v.src = playUrl;
+      v.load();
+      v.play().catch(function(){});
+      document.getElementById("dlBtn").href = ep.url;
+      document.getElementById("titleEl").innerText = "🎬 " + baseTitle + " (" + ep.label + ")";
+      var epBtns = document.querySelectorAll(".ep-btn");
+      for (var i = 0; i < epBtns.length; i++) epBtns[i].classList.remove("active");
+      if (btn) btn.classList.add("active");
+    }
+
+    if (pageUrl) {
+      fetch("/episodes?page=" + encodeURIComponent(pageUrl))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          var eps = data && data.episodes ? data.episodes : [];
+          if (eps.length > 1) {
+            var sec = document.getElementById("epSection");
+            var grid = document.getElementById("epGrid");
+            sec.style.display = "block";
+            eps.forEach(function(ep, idx) {
+              var b = document.createElement("button");
+              b.className = "ep-btn" + (idx === 0 ? " active" : "");
+              b.innerText = ep.label;
+              b.onclick = function() { playEpisode(ep, b); };
+              grid.appendChild(b);
+            });
+          }
+        })
+        .catch(function(){});
+    }
+
     v.addEventListener("error", function() {
       document.getElementById("status").innerHTML =
         "⚠️ In-app player mein yeh format play nahi ho paya. Niche <b>Open in Chrome</b> ya <b>Direct Download</b> par tap karein.";

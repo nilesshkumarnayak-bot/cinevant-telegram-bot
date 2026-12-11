@@ -5,6 +5,7 @@
     { "source": "/dl", "destination": "/api/dl" },
     { "source": "/stream", "destination": "/api/stream" },
     { "source": "/watch", "destination": "/api/watch" },
+    { "source": "/episodes", "destination": "/api/episodes" },
     { "source": "/setup", "destination": "/api/setup" },
     { "source": "/test", "destination": "/api/test" },
     { "source": "/webhook", "destination": "/api/webhook" }
