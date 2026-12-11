@@ -239,7 +239,8 @@ export default function handler(req, res) {
     }
     function playEpisode(ep, btn) {
       var epTitle = baseTitle + " - " + ep.label;
-      var playPath = "/stream?u=" + encodeURIComponent(ep.url) + "&t=" + encodeURIComponent(epTitle) + "&play=1";
+      var playSrc = ep.streamUrl || ep.url;
+      var playPath = "/stream?u=" + encodeURIComponent(playSrc) + "&t=" + encodeURIComponent(epTitle) + "&play=1";
       var playUrl = "https://" + host + playPath;
       v.pause();
       document.getElementById("vsrc").src = playUrl;
