@@ -52,11 +52,16 @@ export default async function handler(req) {
     if (val) headers.set(h, val);
   }
 
-  const disp = upstream.headers.get("content-disposition");
-  if (disp) {
-    headers.set("content-disposition", disp);
+  const isPlay = searchParams.get("play") === "1";
+  if (isPlay) {
+    headers.set("content-disposition", "inline");
   } else {
-    headers.set("content-disposition", `attachment; filename="${title || "video"}.mkv"`);
+    const disp = upstream.headers.get("content-disposition");
+    if (disp) {
+      headers.set("content-disposition", disp);
+    } else {
+      headers.set("content-disposition", `attachment; filename="${title || "video"}.mkv"`);
+    }
   }
   headers.set("cache-control", "no-store");
 
