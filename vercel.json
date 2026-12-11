@@ -11,6 +11,7 @@
     { "source": "/stream", "destination": "/api/stream" },
     { "source": "/watch", "destination": "/api/watch" },
     { "source": "/episodes", "destination": "/api/episodes" },
+    { "source": "/proxy", "destination": "/api/proxy" },
     { "source": "/setup", "destination": "/api/setup" },
     { "source": "/test", "destination": "/api/test" },
     { "source": "/webhook", "destination": "/api/webhook" }
