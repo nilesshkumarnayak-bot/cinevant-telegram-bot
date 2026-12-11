@@ -29,10 +29,10 @@ export default function handler(req, res) {
 
   const targetUrl = parsed.toString();
   const host = req.headers.host || "cinevant-telegram-bot.vercel.app";
-  const streamPlayUrl = targetUrl;
   const selfWatchUrl = `https://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}`;
   const chromeIntentUrl = `intent://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
-  const mxIntentUrl = `intent://${parsed.host}${parsed.pathname}${parsed.search}#Intent;scheme=https;type=video/*;package=com.mxtech.videoplayer.ad;S.title=${encodeURIComponent(title)};S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
+  // Generic Android VIEW video intent works with MX Player Free, MX Player Pro, Playit, VLC, etc.
+  const mxIntentUrl = `intent://${parsed.host}${parsed.pathname}${parsed.search}#Intent;action=android.intent.action.VIEW;scheme=https;type=video/*;S.title=${encodeURIComponent(title)};end`;
   const vlcUrl = `vlc://${targetUrl}`;
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -43,6 +43,7 @@ export default function handler(req, res) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <title>${escapeHtml(title)}</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -95,7 +96,7 @@ export default function handler(req, res) {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-top: 14px;
+      margin-top: 12px;
     }
     .btn {
       flex: 1 1 auto;
@@ -178,10 +179,7 @@ export default function handler(req, res) {
     </div>
     <h1 id="titleEl">🎬 ${escapeHtml(title)}</h1>
     <div class="player-box">
-      <video id="video" controls autoplay playsinline preload="metadata" ${poster ? `poster="${escapeHtml(poster)}"` : ""}>
-        <source id="vsrc" src="${escapeHtml(streamPlayUrl)}" />
-        Your browser does not support HTML5 video playback.
-      </video>
+      <video id="video" controls autoplay playsinline preload="metadata" ${poster ? `poster="${escapeHtml(poster)}"` : ""}></video>
     </div>
 
     <div class="controls-bar">
@@ -192,13 +190,19 @@ export default function handler(req, res) {
     </div>
 
     <div class="controls-bar">
-      <a id="mxBtn" class="btn" href="${escapeHtml(mxIntentUrl)}">🎧 MX Player (Hindi Audio)</a>
-      <a id="vlcBtn" class="btn" href="${escapeHtml(vlcUrl)}">🧡 VLC (Audio Switch)</a>
+      <a id="mxBtn" class="btn" href="${escapeHtml(mxIntentUrl)}">🎧 MX / External Player</a>
+      <a id="vlcBtn" class="btn" href="${escapeHtml(vlcUrl)}">🧡 VLC Player</a>
+      <button class="btn" onclick="copyStream()">📋 Copy Link</button>
     </div>
 
     <div id="audioRow" class="speed-row" style="display:none;">
       <span class="speed-label">Audio:</span>
       <div id="audioBtns" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+    </div>
+
+    <div id="qualRow" class="speed-row" style="display:none;">
+      <span class="speed-label">Quality:</span>
+      <div id="qualBtns" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
     </div>
 
     <div class="speed-row">
@@ -216,7 +220,7 @@ export default function handler(req, res) {
     </div>
 
     <div id="status" class="status">
-      Dual-Audio movies (jaise Dark) mein <b>Hindi / English</b> audio switch karne ke liye <b>MX Player</b> ya <b>VLC</b> par tap karein (Chrome player sirf default track play karta hai).
+      Agar MX Player button Telegram ke andar block ho toh pehle <b>Open in Chrome</b> karein ya <b>Copy Link</b> karke MX Player → Network Stream mein paste karein.
     </div>
   </div>
 
@@ -224,7 +228,87 @@ export default function handler(req, res) {
     var v = document.getElementById("video");
     var baseTitle = ${JSON.stringify(title)};
     var pageUrl = ${JSON.stringify(pageUrl)};
-    var host = ${JSON.stringify(host)};
+    var currentPlayUrl = ${JSON.stringify(targetUrl)};
+    var hlsInstance = null;
+
+    function isHlsUrl(u) {
+      return /\\.m3u8(\\?|$)|mlbd-hls|\\\/m\\\//i.test(u || "");
+    }
+
+    function loadSource(url) {
+      currentPlayUrl = url;
+      document.getElementById("audioRow").style.display = "none";
+      document.getElementById("qualRow").style.display = "none";
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+      if (isHlsUrl(url) && window.Hls && Hls.isSupported()) {
+        hlsInstance = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60 });
+        hlsInstance.loadSource(url);
+        hlsInstance.attachMedia(v);
+        hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {
+          v.play().catch(function(){});
+          renderHlsLevels();
+          renderHlsAudio();
+        });
+        hlsInstance.on(Hls.Events.AUDIO_TRACKS_UPDATED, renderHlsAudio);
+      } else {
+        v.src = url;
+        v.load();
+        v.play().catch(function(){});
+      }
+    }
+
+    function renderHlsLevels() {
+      if (!hlsInstance || !hlsInstance.levels || hlsInstance.levels.length <= 1) return;
+      var row = document.getElementById("qualRow");
+      var box = document.getElementById("qualBtns");
+      row.style.display = "flex";
+      box.innerHTML = "";
+      var autoBtn = document.createElement("button");
+      autoBtn.className = "spd active";
+      autoBtn.innerText = "Auto";
+      autoBtn.onclick = function() {
+        hlsInstance.currentLevel = -1;
+        setActiveBtn(box, autoBtn);
+      };
+      box.appendChild(autoBtn);
+      hlsInstance.levels.forEach(function(lvl, idx) {
+        var b = document.createElement("button");
+        b.className = "spd";
+        b.innerText = lvl.height ? (lvl.height + "p") : ("Q" + (idx + 1));
+        b.onclick = function() {
+          hlsInstance.currentLevel = idx;
+          setActiveBtn(box, b);
+        };
+        box.appendChild(b);
+      });
+    }
+
+    function renderHlsAudio() {
+      if (!hlsInstance || !hlsInstance.audioTracks || hlsInstance.audioTracks.length <= 1) return;
+      var row = document.getElementById("audioRow");
+      var box = document.getElementById("audioBtns");
+      row.style.display = "flex";
+      box.innerHTML = "";
+      hlsInstance.audioTracks.forEach(function(tr, idx) {
+        var b = document.createElement("button");
+        b.className = "spd" + (idx === hlsInstance.audioTrack ? " active" : "");
+        b.innerText = tr.name || tr.lang || ("Audio " + (idx + 1));
+        b.onclick = function() {
+          hlsInstance.audioTrack = idx;
+          setActiveBtn(box, b);
+        };
+        box.appendChild(b);
+      });
+    }
+
+    function setActiveBtn(box, activeBtn) {
+      var btns = box.querySelectorAll(".spd");
+      for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
+      activeBtn.classList.add("active");
+    }
 
     function seek(sec) {
       if (!isNaN(v.currentTime)) {
@@ -233,30 +317,36 @@ export default function handler(req, res) {
     }
     function setSpeed(rate, btn) {
       v.playbackRate = rate;
-      var btns = document.querySelectorAll(".spd");
+      var btns = btn.parentNode.querySelectorAll(".spd");
       for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
       btn.classList.add("active");
+    }
+    function copyStream() {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(currentPlayUrl).then(function() {
+          document.getElementById("status").innerText = "✅ Stream link copied! MX Player → Network Stream mein paste karke play karein.";
+        });
+      }
     }
     function playEpisode(ep, btn) {
       var epTitle = baseTitle + " - " + ep.label;
       var playUrl = ep.streamUrl || ep.url;
       v.pause();
-      document.getElementById("vsrc").src = playUrl;
-      v.src = playUrl;
-      v.load();
-      v.play().catch(function(){});
+      loadSource(playUrl);
       document.getElementById("dlBtn").href = ep.url;
       document.getElementById("vlcBtn").href = "vlc://" + playUrl;
       try {
         var uo = new URL(playUrl);
-        document.getElementById("mxBtn").href = "intent://" + uo.host + uo.pathname + uo.search + "#Intent;scheme=https;type=video/*;package=com.mxtech.videoplayer.ad;S.title=" + encodeURIComponent(epTitle) + ";end";
+        document.getElementById("mxBtn").href = "intent://" + uo.host + uo.pathname + uo.search + "#Intent;action=android.intent.action.VIEW;scheme=https;type=video/*;S.title=" + encodeURIComponent(epTitle) + ";end";
       } catch(e) {}
       document.getElementById("titleEl").innerText = "🎬 " + baseTitle + " (" + ep.label + ")";
       var epBtns = document.querySelectorAll(".ep-btn");
       for (var i = 0; i < epBtns.length; i++) epBtns[i].classList.remove("active");
       if (btn) btn.classList.add("active");
     }
+
     v.addEventListener("loadedmetadata", function() {
+      if (hlsInstance) return;
       var tracks = v.audioTracks;
       var row = document.getElementById("audioRow");
       var box = document.getElementById("audioBtns");
@@ -270,9 +360,7 @@ export default function handler(req, res) {
             b.innerText = tracks[idx].label || tracks[idx].language || ("Track " + (idx + 1));
             b.onclick = function() {
               for (var j = 0; j < tracks.length; j++) tracks[j].enabled = (j === idx);
-              var ab = box.querySelectorAll(".spd");
-              for (var k = 0; k < ab.length; k++) ab[k].classList.remove("active");
-              b.classList.add("active");
+              setActiveBtn(box, b);
             };
             box.appendChild(b);
           })(i);
@@ -301,10 +389,7 @@ export default function handler(req, res) {
         .catch(function(){});
     }
 
-    v.addEventListener("error", function() {
-      document.getElementById("status").innerHTML =
-        "⚠️ In-app player mein yeh format play nahi ho paya. Niche <b>Open in Chrome</b> ya <b>Direct Download</b> par tap karein.";
-    });
+    loadSource(currentPlayUrl);
   </script>
 </body>
 </html>`);
