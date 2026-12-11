@@ -23,18 +23,23 @@ export default function handler(req, res) {
   }
 
   const targetUrl = parsed.toString();
+  const isUnresolvedGateway =
+    parsed.hostname.includes("movielinkbd.") && parsed.pathname.startsWith("/file/");
+
+  const host = req.headers.host || "cinevant-telegram-bot.vercel.app";
+  const streamUrl = `https://${host}/stream?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}`;
+  const finalDownloadUrl = isUnresolvedGateway ? targetUrl : streamUrl;
+
   const ua = req.headers["user-agent"] || "";
   const isAndroidWebView = /Android/i.test(ua) && (/;\s*wv\)/i.test(ua) || /Telegram/i.test(ua));
 
-  // If opened directly in Chrome / external browser / 1DM, redirect immediately to the CDN file
-  if (!isAndroidWebView) {
+  // If opened directly in Chrome / external browser / 1DM, redirect immediately to the Edge stream proxy
+  if (!isAndroidWebView && !isUnresolvedGateway) {
     res.setHeader("Cache-Control", "no-store");
-    return res.redirect(302, targetUrl);
+    return res.redirect(302, finalDownloadUrl);
   }
 
-  // Inside Telegram's Android In-App Browser (WebView):
-  // Trigger Chrome intent + provide 1-tap Open in Chrome / Direct Download / Copy buttons
-  const chromeIntentUrl = `intent://${parsed.host}${parsed.pathname}${parsed.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(targetUrl)};end`;
+  const chromeIntentUrl = `intent://${host}/stream?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(finalDownloadUrl)};end`;
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
@@ -98,24 +103,32 @@ export default function handler(req, res) {
 <body>
   <div class="card">
     <h1>🎬 ${escapeHtml(title)}</h1>
-    <p>Telegram ke in-app browser mein download block ho sakta hai. Chrome mein open karne ke liye niche tap karein:</p>
-    <a class="btn btn-primary" href="${escapeHtml(chromeIntentUrl)}">🚀 Open in Chrome (Direct Download)</a>
-    <a class="btn btn-secondary" href="${escapeHtml(targetUrl)}" download>⬇️ Download Here</a>
-    <button class="btn btn-secondary" onclick="copyLink()">📋 Copy Direct Link</button>
-    <div id="status" class="tip">Agar Chrome automatic open na ho toh upar <b>⋮ (3-dots)</b> → <b>Open in Chrome</b> par tap karein.</div>
+    ${
+      isUnresolvedGateway
+        ? `<p>⚠️ Is movie/episode ka high-speed direct server abhi MovieLinkBD par restore ho raha hai. Thodi der baad try karein ya niche button se page check karein.</p>
+           <a class="btn btn-primary" href="${escapeHtml(targetUrl)}">🌐 Open Server Page</a>`
+        : `<p>Chrome mein direct download start karne ke liye niche button par tap karein:</p>
+           <a class="btn btn-primary" href="${escapeHtml(chromeIntentUrl)}">🚀 Open in Chrome & Download</a>
+           <a class="btn btn-secondary" href="${escapeHtml(streamUrl)}" download>⬇️ Download Here (Proxy)</a>
+           <a class="btn btn-secondary" href="${escapeHtml(targetUrl)}" download>⚡ Direct CDN Link</a>
+           <button class="btn btn-secondary" onclick="copyLink()">📋 Copy Direct Link</button>
+           <div id="status" class="tip">Agar Chrome automatic open na ho toh upar <b>⋮ (3-dots)</b> → <b>Open in Chrome</b> par tap karein.</div>`
+    }
   </div>
   <script>
     function copyLink() {
-      var url = ${JSON.stringify(targetUrl)};
+      var url = ${JSON.stringify(streamUrl)};
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(url).then(function() {
           document.getElementById("status").innerText = "✅ Link copied! Ab Chrome mein paste karke download karein.";
         });
       }
     }
-    setTimeout(function() {
-      window.location.href = ${JSON.stringify(chromeIntentUrl)};
-    }, 350);
+    ${
+      isUnresolvedGateway
+        ? ""
+        : `setTimeout(function() { window.location.href = ${JSON.stringify(chromeIntentUrl)}; }, 350);`
+    }
   </script>
 </body>
 </html>`);
