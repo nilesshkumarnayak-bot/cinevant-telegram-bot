@@ -32,6 +32,8 @@ export default function handler(req, res) {
   const streamPlayUrl = `https://${host}/stream?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}&play=1`;
   const selfWatchUrl = `https://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}`;
   const chromeIntentUrl = `intent://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
+  const mxIntentUrl = `intent://${host}/stream?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}&play=1#Intent;scheme=https;type=video/*;package=com.mxtech.videoplayer.ad;S.title=${encodeURIComponent(title)};S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
+  const vlcUrl = `vlc://${streamPlayUrl}`;
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
@@ -189,6 +191,16 @@ export default function handler(req, res) {
       <a class="btn" href="${escapeHtml(chromeIntentUrl)}">🌐 Open in Chrome</a>
     </div>
 
+    <div class="controls-bar">
+      <a id="mxBtn" class="btn" href="${escapeHtml(mxIntentUrl)}">🎧 MX Player (Hindi Audio)</a>
+      <a id="vlcBtn" class="btn" href="${escapeHtml(vlcUrl)}">🧡 VLC (Audio Switch)</a>
+    </div>
+
+    <div id="audioRow" class="speed-row" style="display:none;">
+      <span class="speed-label">Audio:</span>
+      <div id="audioBtns" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+    </div>
+
     <div class="speed-row">
       <span class="speed-label">Speed:</span>
       <button class="spd" onclick="setSpeed(0.75, this)">0.75x</button>
@@ -204,7 +216,7 @@ export default function handler(req, res) {
     </div>
 
     <div id="status" class="status">
-      Agar video load na ho ya audio na aaye (kuch .mkv files mein), toh <b>Open in Chrome</b> ya <b>Direct Download</b> button par tap karein.
+      Dual-Audio movies (jaise Dark) mein <b>Hindi / English</b> audio switch karne ke liye <b>MX Player</b> ya <b>VLC</b> par tap karein (Chrome player sirf default track play karta hai).
     </div>
   </div>
 
@@ -226,18 +238,45 @@ export default function handler(req, res) {
       btn.classList.add("active");
     }
     function playEpisode(ep, btn) {
-      var playUrl = "https://" + host + "/stream?u=" + encodeURIComponent(ep.url) + "&t=" + encodeURIComponent(baseTitle + " - " + ep.label) + "&play=1";
+      var epTitle = baseTitle + " - " + ep.label;
+      var playPath = "/stream?u=" + encodeURIComponent(ep.url) + "&t=" + encodeURIComponent(epTitle) + "&play=1";
+      var playUrl = "https://" + host + playPath;
       v.pause();
       document.getElementById("vsrc").src = playUrl;
       v.src = playUrl;
       v.load();
       v.play().catch(function(){});
       document.getElementById("dlBtn").href = ep.url;
+      document.getElementById("vlcBtn").href = "vlc://" + playUrl;
+      document.getElementById("mxBtn").href = "intent://" + host + playPath + "#Intent;scheme=https;type=video/*;package=com.mxtech.videoplayer.ad;S.title=" + encodeURIComponent(epTitle) + ";end";
       document.getElementById("titleEl").innerText = "🎬 " + baseTitle + " (" + ep.label + ")";
       var epBtns = document.querySelectorAll(".ep-btn");
       for (var i = 0; i < epBtns.length; i++) epBtns[i].classList.remove("active");
       if (btn) btn.classList.add("active");
     }
+    v.addEventListener("loadedmetadata", function() {
+      var tracks = v.audioTracks;
+      var row = document.getElementById("audioRow");
+      var box = document.getElementById("audioBtns");
+      if (tracks && tracks.length > 1) {
+        row.style.display = "flex";
+        box.innerHTML = "";
+        for (var i = 0; i < tracks.length; i++) {
+          (function(idx) {
+            var b = document.createElement("button");
+            b.className = "spd" + (tracks[idx].enabled ? " active" : "");
+            b.innerText = tracks[idx].label || tracks[idx].language || ("Track " + (idx + 1));
+            b.onclick = function() {
+              for (var j = 0; j < tracks.length; j++) tracks[j].enabled = (j === idx);
+              var ab = box.querySelectorAll(".spd");
+              for (var k = 0; k < ab.length; k++) ab[k].classList.remove("active");
+              b.classList.add("active");
+            };
+            box.appendChild(b);
+          })(i);
+        }
+      }
+    });
 
     if (pageUrl) {
       fetch("/episodes?page=" + encodeURIComponent(pageUrl))
