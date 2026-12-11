@@ -29,11 +29,11 @@ export default function handler(req, res) {
 
   const targetUrl = parsed.toString();
   const host = req.headers.host || "cinevant-telegram-bot.vercel.app";
-  const streamPlayUrl = `https://${host}/stream?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}&play=1`;
+  const streamPlayUrl = targetUrl;
   const selfWatchUrl = `https://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}`;
   const chromeIntentUrl = `intent://${host}/watch?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}${poster ? `&p=${encodeURIComponent(poster)}` : ""}${pageUrl ? `&page=${encodeURIComponent(pageUrl)}` : ""}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
-  const mxIntentUrl = `intent://${host}/stream?u=${encodeURIComponent(targetUrl)}&t=${encodeURIComponent(title)}&play=1#Intent;scheme=https;type=video/*;package=com.mxtech.videoplayer.ad;S.title=${encodeURIComponent(title)};S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
-  const vlcUrl = `vlc://${streamPlayUrl}`;
+  const mxIntentUrl = `intent://${parsed.host}${parsed.pathname}${parsed.search}#Intent;scheme=https;type=video/*;package=com.mxtech.videoplayer.ad;S.title=${encodeURIComponent(title)};S.browser_fallback_url=${encodeURIComponent(selfWatchUrl)};end`;
+  const vlcUrl = `vlc://${targetUrl}`;
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
@@ -239,9 +239,7 @@ export default function handler(req, res) {
     }
     function playEpisode(ep, btn) {
       var epTitle = baseTitle + " - " + ep.label;
-      var playSrc = ep.streamUrl || ep.url;
-      var playPath = "/stream?u=" + encodeURIComponent(playSrc) + "&t=" + encodeURIComponent(epTitle) + "&play=1";
-      var playUrl = "https://" + host + playPath;
+      var playUrl = ep.streamUrl || ep.url;
       v.pause();
       document.getElementById("vsrc").src = playUrl;
       v.src = playUrl;
@@ -249,7 +247,10 @@ export default function handler(req, res) {
       v.play().catch(function(){});
       document.getElementById("dlBtn").href = ep.url;
       document.getElementById("vlcBtn").href = "vlc://" + playUrl;
-      document.getElementById("mxBtn").href = "intent://" + host + playPath + "#Intent;scheme=https;type=video/*;package=com.mxtech.videoplayer.ad;S.title=" + encodeURIComponent(epTitle) + ";end";
+      try {
+        var uo = new URL(playUrl);
+        document.getElementById("mxBtn").href = "intent://" + uo.host + uo.pathname + uo.search + "#Intent;scheme=https;type=video/*;package=com.mxtech.videoplayer.ad;S.title=" + encodeURIComponent(epTitle) + ";end";
+      } catch(e) {}
       document.getElementById("titleEl").innerText = "🎬 " + baseTitle + " (" + ep.label + ")";
       var epBtns = document.querySelectorAll(".ep-btn");
       for (var i = 0; i < epBtns.length; i++) epBtns[i].classList.remove("active");
